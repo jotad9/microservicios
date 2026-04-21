@@ -76,9 +76,8 @@ Diferencia rapida:
 
 Por que aqui usamos KRaft y no ZooKeeper:
 
-1. Menos complejidad operativa para principiantes.
-2. Arranque mas simple en Docker (un solo servicio principal).
-3. Enfoque alineado con la evolucion moderna de Kafka.
+1. Arranque mas simple en Docker (un solo servicio principal).
+2. Enfoque alineado con la evolucion moderna de Kafka.
 
 Cuando si tendria sentido ZooKeeper:
 
