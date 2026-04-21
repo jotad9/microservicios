@@ -41,7 +41,7 @@ public class OrderEventKafkaListener {
             );
 
         } catch (JsonProcessingException e) {
-            log.error("❌ Error al procesar evento de pedido: {}", e.getMessage());
+            throw new IllegalArgumentException("No se pudo deserializar el mensaje de order-events", e);
         }
     }
 }

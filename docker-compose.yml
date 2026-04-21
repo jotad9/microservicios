@@ -1,28 +1,66 @@
 # ============================================================
 # Docker Compose para Apache Kafka (modo KRaft - sin Zookeeper)
 # ============================================================
+# Que es KRaft?
+# - Es el modo moderno de Kafka donde el propio Kafka gestiona metadata
+#   y eleccion de controlador con el protocolo Raft.
+# - No requiere ZooKeeper.
+#
+# Por que usar KRaft aqui?
+# - Menos servicios para levantar en local (solo Kafka).
+# - Menos complejidad para aprender microservicios + eventos.
+# - Alineado con la direccion actual de Apache Kafka.
+#
+# Cuando usar ZooKeeper todavia?
+# - Solo en entornos legacy o migraciones antiguas.
+#
 # Ejecutar con: docker-compose up -d
 # Parar con:    docker-compose down
 # ============================================================
 
 services:
+  kafka-init:
+    image: alpine:3.20
+    container_name: kafka-init
+    command: ["sh", "-c", "mkdir -p /kafka-data && chown -R 1000:1000 /kafka-data"]
+    volumes:
+      - kafka_data:/kafka-data
+
   kafka:
     image: apache/kafka:3.9.0
     container_name: kafka-broker
+    restart: unless-stopped
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
     ports:
       - "9092:9092"
+    volumes:
+      - kafka_data:/tmp/kraft-combined-logs
     environment:
       # Configuración KRaft (sin Zookeeper)
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-broker:9093
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
+      KAFKA_CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/9092'"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+
+volumes:
+  kafka_data:
 

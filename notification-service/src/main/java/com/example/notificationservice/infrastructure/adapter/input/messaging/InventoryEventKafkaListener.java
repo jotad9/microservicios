@@ -48,7 +48,7 @@ public class InventoryEventKafkaListener {
             }
 
         } catch (JsonProcessingException e) {
-            log.error("❌ Error al procesar evento de inventario: {}", e.getMessage());
+            throw new IllegalArgumentException("No se pudo deserializar el mensaje de inventory-events", e);
         }
     }
 }

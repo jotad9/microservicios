@@ -1,121 +1,181 @@
-# 🏛️ Arquitectura Hexagonal + DDD + TDD — Microservicios con Kafka
+# Arquitectura Hexagonal + DDD + TDD (explicado para principiantes)
 
-## Estructura del Proyecto
+Este documento explica como esta construido el proyecto por dentro.
 
-Cada microservicio sigue la misma **Arquitectura Hexagonal** (Ports & Adapters) con **DDD**:
+Objetivo:
 
-```
+- Entender la arquitectura sin asumir experiencia previa.
+- Saber donde leer codigo segun lo que quieras aprender.
+- Conectar teoria (hexagonal) con este repo real.
+
+## 1) Idea principal de Arquitectura Hexagonal
+
+La regla mas importante es:
+
+**el negocio no depende de tecnologia**.
+
+Eso significa:
+
+- El dominio no debe saber de Spring, Kafka ni base de datos.
+- El dominio solo conoce reglas del negocio y contratos (interfaces).
+- Los detalles tecnicos se conectan desde afuera.
+
+## 2) Capas del proyecto
+
+Cada microservicio sigue esta estructura:
+
+```text
 {service}/src/main/java/com/example/{service}/
-│
-├── domain/                          ← 🔴 NÚCLEO (sin dependencias de framework)
-│   ├── model/                       ← Entidades de dominio con lógica de negocio
-│   ├── port/
-│   │   ├── input/                   ← Puertos de ENTRADA (Use Cases - interfaces)
-│   │   └── output/                  ← Puertos de SALIDA (Repository, EventPublisher - interfaces)
-│   └── exception/                   ← Excepciones de dominio
-│
-├── application/                     ← 🟡 ORQUESTACIÓN
-│   └── service/                     ← Servicios que implementan los Use Cases
-│
-├── infrastructure/                  ← 🟢 ADAPTADORES (detalles técnicos)
-│   ├── adapter/
-│   │   ├── input/                   ← Adaptadores DRIVING (quién llama al sistema)
-│   │   │   ├── rest/                ← Controllers REST
-│   │   │   └── messaging/           ← Kafka Listeners
-│   │   │       └── dto/             ← DTOs de mensajes Kafka (entrada)
-│   │   └── output/                  ← Adaptadores DRIVEN (a quién llama el sistema)
-│   │       ├── persistence/         ← Implementaciones de repositorios
-│   │       ├── messaging/           ← Kafka Producers
-│   │       │   └── dto/             ← DTOs de mensajes Kafka (salida)
-│   │       └── email/               ← Envío de emails (solo notification-service)
-│   └── config/                      ← Configuraciones Spring (Jackson, Kafka)
-│
-└── {Service}Application.java        ← Punto de entrada Spring Boot
+  domain/
+    model/
+    port/input/
+    port/output/
+    exception/
+  application/service/
+  infrastructure/
+    adapter/input/rest/
+    adapter/input/messaging/
+    adapter/output/persistence/
+    adapter/output/messaging/
+    config/
 ```
 
-## Principios Aplicados
+### Que significa cada capa
 
-### Hexagonal Architecture (Ports & Adapters)
-- **El dominio NO conoce la infraestructura**: `Order` no sabe que existe Kafka, REST o un HashMap.
-- **Los puertos definen contratos**: `OrderRepositoryPort` dice QUÉ necesita el dominio, no CÓMO.
-- **Los adaptadores implementan los contratos**: `InMemoryOrderRepository` implementa `OrderRepositoryPort`.
-- **Inversión de dependencias**: la infraestructura depende del dominio, NUNCA al revés.
+1. `domain`
+   - Corazon del negocio.
+   - Entidades y reglas.
+   - No usa framework.
 
-### DDD (Domain-Driven Design)
-- **Entidades ricas**: `Order` tiene `confirm()` y `reject()` con validación de transiciones.
-- **Factory Methods**: `Order.create()` encapsula la creación con validaciones.
-- **Value Objects**: `ReservationResult` en inventory-service.
-- **Excepciones de dominio**: `InvalidOrderException`, `OrderNotFoundException`, etc.
+2. `application`
+   - Casos de uso.
+   - Orquesta el dominio.
+   - Usa puertos para hablar con el exterior.
 
-### TDD (Test-Driven Development)
-- **Tests de dominio**: Validan lógica pura sin framework (creación, transiciones, validaciones).
-- **Tests de aplicación**: Mockean puertos de salida con Mockito, verifican orquestación.
-- **Tests de infraestructura**: Validan que los adaptadores funcionan correctamente.
+3. `infrastructure`
+   - Implementa detalles tecnicos.
+   - REST controllers, Kafka listeners/producers, repositorios.
 
-## Flujo de un Pedido
+## 3) Que son puertos y adaptadores
 
-```
-1. POST /api/orders
-   └→ OrderRestController (adaptador driving REST)
-      └→ CreateOrderUseCase.createOrder() (puerto de entrada)
-         └→ OrderApplicationService (implementación)
-            ├→ Order.create() (entidad de dominio - validaciones)
-            ├→ OrderRepositoryPort.save() (puerto de salida → InMemoryOrderRepository)
-            └→ OrderEventPublisherPort.publishOrderCreated() (puerto de salida → OrderKafkaEventPublisher)
+### Puertos (Ports)
 
-2. Kafka topic "order-events"
-   └→ OrderEventKafkaListener en inventory-service (adaptador driving messaging)
-      └→ ProcessOrderUseCase.processOrder() (puerto de entrada)
-         └→ InventoryApplicationService (implementación)
-            ├→ InventoryItem.reserveStock() (lógica de dominio)
-            ├→ InventoryRepositoryPort.save()
-            └→ InventoryEventPublisherPort.publishInventoryResult()
+Son interfaces.
 
-3. Kafka topic "inventory-events"
-   ├→ InventoryEventKafkaListener en order-service
-   │  └→ UpdateOrderStatusUseCase → Order.confirm() / Order.reject()
-   └→ InventoryEventKafkaListener en notification-service
-      └→ NotifyInventoryResultUseCase → EmailSenderPort.sendEmail()
-```
+- `port/input`: lo que el sistema permite hacer (casos de uso).
+- `port/output`: lo que el sistema necesita de afuera (persistir, publicar eventos, enviar email).
 
-## Microservicios
+### Adaptadores (Adapters)
 
-| Servicio | Puerto | Responsabilidad |
-|----------|--------|----------------|
-| order-service | 8081 | Gestión de pedidos, publica `order-events` |
-| inventory-service | 8082 | Gestión de stock, consume `order-events`, publica `inventory-events` |
-| notification-service | 8083 | Notificaciones, consume ambos topics |
+Son implementaciones concretas de esos puertos.
 
-## Ejecución
+- Input adapter REST: convierte HTTP a caso de uso.
+- Input adapter Kafka: convierte mensaje Kafka a caso de uso.
+- Output adapter persistence: guarda datos.
+- Output adapter messaging: publica eventos en Kafka.
 
-```bash
-# 1. Levantar Kafka
-docker-compose up -d
+## 4) Ejemplo completo en este proyecto
 
-# 2. Compilar y ejecutar tests
+Escenario: crear pedido.
+
+1. Llega `POST /api/orders` a `order-service`.
+2. Controller (adapter input REST) llama a un use case (`port/input`).
+3. Servicio de aplicacion valida y crea entidad de dominio.
+4. Usa un puerto de salida para guardar pedido.
+5. Usa otro puerto de salida para publicar evento en `order-events`.
+6. `inventory-service` consume, procesa stock y publica `inventory-events`.
+7. `order-service` consume resultado y cambia estado del pedido.
+
+## 5) DDD aplicado aqui
+
+Puntos visibles en el codigo:
+
+- Entidades con comportamiento (no solo datos).
+- Excepciones de dominio.
+- Casos de uso claros por responsabilidad.
+- Lenguaje ubicuo: nombres del dominio (order, inventory, reservation).
+
+## 6) TDD en este repositorio
+
+Tipos de test:
+
+- Dominio: validan reglas puras.
+- Aplicacion: validan orquestacion con mocks.
+- Integracion (Kafka): validan flujos reales de mensajes, por ejemplo DLQ.
+
+## 7) DLQ dentro de la arquitectura
+
+La DLQ pertenece a infraestructura de mensajeria.
+
+Flujo:
+
+1. Listener recibe mensaje.
+2. Si falla deserializacion/procesamiento, `DefaultErrorHandler` reintenta.
+3. Si falla de nuevo, `DeadLetterPublishingRecoverer` envia a `*.dlq`.
+
+Esto protege al sistema:
+
+- No se pierde el mensaje.
+- No se bloquea el consumo principal.
+- Puedes inspeccionar y reprocesar despues.
+
+## 8) Mapa de responsabilidades por microservicio
+
+| Servicio | Responsabilidad principal |
+|---|---|
+| `order-service` | Crear pedidos y actualizar estado segun inventario |
+| `inventory-service` | Validar/reservar stock |
+| `notification-service` | Notificar eventos de pedido e inventario |
+
+## 9) Como leer el codigo sin perderte
+
+Orden recomendado para empezar:
+
+1. Endpoint REST de entrada (`adapter/input/rest`).
+2. Caso de uso (`domain/port/input` + `application/service`).
+3. Entidad de dominio (`domain/model`).
+4. Publicacion o consumo Kafka (`adapter/output/messaging` o `adapter/input/messaging`).
+5. Config Kafka (`infrastructure/config/KafkaConfig`).
+
+## 10) Checklist de calidad arquitectonica
+
+Cuando agregues funcionalidad nueva, valida esto:
+
+- [ ] La regla de negocio vive en `domain`, no en controller.
+- [ ] El caso de uso se define como puerto de entrada.
+- [ ] El acceso externo va por puertos de salida.
+- [ ] Infraestructura solo implementa interfaces del dominio.
+- [ ] Hay tests del caso de uso y, si aplica, de integracion.
+
+## 11) Ejecucion rapida  para levantar kafka(referencia)
+
+Desde `C:\Users\joter\IdeaProjects\demo`:
+
+```bat
+docker compose up -d
 mvnw.cmd clean test
-
-# 3. Arrancar cada servicio (en terminales separadas)
-cd order-service && ..\mvnw.cmd spring-boot:run
-cd inventory-service && ..\mvnw.cmd spring-boot:run
-cd notification-service && ..\mvnw.cmd spring-boot:run
-
-# 4. Crear un pedido
-curl -X POST http://localhost:8081/api/orders -H "Content-Type: application/json" -d "{\"productId\":\"LAPTOP-001\",\"quantity\":2,\"customerEmail\":\"test@email.com\"}"
 ```
 
-## Archivos pendientes de eliminar
+Luego levantar cada modulo en una terminal:
 
-Los archivos en los paquetes originales (`controller/`, `service/`, `model/`, `repository/`, `kafka/`, `event/`, `config/`) están marcados como `DEPRECATED` y deben eliminarse manualmente:
+```bat
+cd C:\Users\joter\IdeaProjects\demo\order-service
+..\mvnw.cmd spring-boot:run
+```
 
+```bat
+cd C:\Users\joter\IdeaProjects\demo\inventory-service
+..\mvnw.cmd spring-boot:run
 ```
-# En cada servicio, eliminar los directorios antiguos:
-controller/
-service/
-model/
-repository/
-kafka/
-event/
-config/
+
+```bat
+cd C:\Users\joter\IdeaProjects\demo\notification-service
+..\mvnw.cmd spring-boot:run
 ```
+
+## 12) Resumen final
+
+Si recuerdas solo una cosa, que sea esta:
+
+**la arquitectura hexagonal separa el negocio de la tecnologia para que el sistema sea mas mantenible, testeable y evolutivo.**
 
