@@ -127,7 +127,37 @@ Esto protege al sistema:
 | `inventory-service` | Validar/reservar stock |
 | `notification-service` | Notificar eventos de pedido e inventario |
 
-## 9) Como leer el codigo sin perderte
+## 9) Vista de despliegue en Kubernetes
+
+En Kubernetes cada componente vive en un `Pod` y se expone internamente con un `Service`.
+
+```text
+Cliente -> order-service (svc:8081)
+                    \-> publica order-events -> Kafka (svc:9092)
+
+Kafka -> inventory-service (consume order-events)
+Kafka -> notification-service (consume order-events e inventory-events)
+
+inventory-service -> publica inventory-events -> Kafka
+order-service -> consume inventory-events y actualiza estado del pedido
+```
+
+Recursos Kubernetes incluidos en este repo:
+
+- `k8s/base/namespace.yaml`
+- `k8s/base/kafka.yaml`
+- `k8s/base/order-service.yaml`
+- `k8s/base/inventory-service.yaml`
+- `k8s/base/notification-service.yaml`
+- `k8s/overlays/local/kustomization.yaml`
+
+Decisiones de arquitectura para local:
+
+- Kafka en `single broker` para bajar complejidad.
+- `emptyDir` para datos Kafka (entorno de laboratorio, no productivo).
+- Exposicion por `kubectl port-forward` para no depender de NodePort especifico.
+
+## 10) Como leer el codigo sin perderte
 
 Orden recomendado para empezar:
 
@@ -137,7 +167,7 @@ Orden recomendado para empezar:
 4. Publicacion o consumo Kafka (`adapter/output/messaging` o `adapter/input/messaging`).
 5. Config Kafka (`infrastructure/config/KafkaConfig`).
 
-## 10) Checklist de calidad arquitectonica
+## 11) Checklist de calidad arquitectonica
 
 Cuando agregues funcionalidad nueva, valida esto:
 
@@ -147,9 +177,9 @@ Cuando agregues funcionalidad nueva, valida esto:
 - [ ] Infraestructura solo implementa interfaces del dominio.
 - [ ] Hay tests del caso de uso y, si aplica, de integracion.
 
-## 11) Ejecucion rapida  para levantar kafka(referencia)
+## 12) Ejecucion rapida para levantar Kafka y servicios
 
-Desde `C:\Users\joter\IdeaProjects\demo`:
+Ruta A - Docker Compose (solo Kafka) + servicios fuera de Kubernetes:
 
 ```bat
 docker compose up -d
@@ -173,7 +203,17 @@ cd C:\Users\joter\IdeaProjects\demo\notification-service
 ..\mvnw.cmd spring-boot:run
 ```
 
-## 12) Resumen final
+Ruta B - Kubernetes local completo:
+
+```bat
+cd C:\Users\joter\IdeaProjects\demo
+docker build -f order-service\Dockerfile -t demo/order-service:local .
+docker build -f inventory-service\Dockerfile -t demo/inventory-service:local .
+docker build -f notification-service\Dockerfile -t demo/notification-service:local .
+kubectl apply -k k8s/overlays/local
+```
+
+## 13) Resumen final
 
 Si recuerdas solo una cosa, que sea esta:
 

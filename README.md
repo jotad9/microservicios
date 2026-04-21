@@ -1,280 +1,147 @@
-# Microservicios con Kafka - Guia total para principiantes
+# Microservicios con Kafka + Kubernetes
 
-Este proyecto esta pensado para aprender desde cero:
+Guia principal del proyecto para ejecutar, entender y aprender la arquitectura paso a paso.
 
-- Que es un microservicio.
-- Como se comunican con Kafka.
-- Como se aplica Arquitectura Hexagonal (Ports and Adapters).
-- Como levantar todo en local en Windows.
+## Indice
 
-Si nunca usaste microservicios, puedes seguir este README paso a paso.
+- [Vista general](#vista-general)
+- [Arquitectura en 1 minuto](#arquitectura-en-1-minuto)
+- [Prerequisitos](#prerequisitos)
+- [Quick start local](#quick-start-local)
+- [Pruebas API](#pruebas-api)
+- [Notificaciones vacias: por que pasa](#notificaciones-vacias-por-que-pasa)
+- [DLQ](#dlq)
+- [Documentacion complementaria](#documentacion-complementaria)
 
-## 1) Mapa rapido del proyecto
+## Vista general
 
-Hay 3 microservicios Java (Spring Boot) y 1 broker Kafka:
-
-| Componente | Puerto | Que hace |
+| Componente | Puerto | Rol |
 |---|---:|---|
-| `order-service` | 8081 | Crea pedidos y publica eventos de pedido |
-| `inventory-service` | 8082 | Reserva stock y publica resultado de stock |
-| `notification-service` | 8083 | Escucha eventos y genera notificaciones |
-| Kafka (`kafka-broker`) | 9092 | Transporta mensajes entre servicios |
+| `order-service` | 8081 | Crea pedidos y publica `order-events` |
+| `inventory-service` | 8082 | Reserva stock y publica `inventory-events` |
+| `notification-service` | 8083 | Consume eventos y guarda notificaciones |
+| Kafka | 9092 | Bus de eventos |
 
 Topics principales:
 
 - `order-events`
 - `inventory-events`
 
-Topics DLQ (errores):
+Topics de errores (DLQ):
 
 - `order-events.dlq`
 - `inventory-events.dlq`
 
-## 2) Concepto clave: de monolito a microservicios
+## Arquitectura
 
-En un monolito, todo vive en una sola aplicacion.
+- `order-service` publica pedidos en Kafka.
+- `inventory-service` consume esos pedidos, valida stock y publica resultado.
+- `notification-service` escucha ambos topics y genera notificaciones.
 
-En este proyecto, cada responsabilidad esta separada en un proceso distinto:
+Stack:
 
-- Pedidos en `order-service`
-- Inventario en `inventory-service`
-- Notificaciones en `notification-service`
+- Spring Boot
+- Kafka en modo KRaft
+- Arquitectura Hexagonal (Ports and Adapters)
+- Kubernetes con Kustomize
 
-Se hablan por eventos en Kafka, no por llamadas directas para todo.
+## Prerequisitos
 
-Beneficio principal: menos acoplamiento.
+- Java 17+
+- Docker Desktop
+- Kubernetes local (Docker Desktop Kubernetes, Minikube o kind)
+- `kubectl`
 
-## 3) Concepto clave: que es Kafka (explicado facil)
+## Quick start local
 
-Kafka es un "correo" para eventos:
-
-1. Un servicio publica un mensaje en un topic.
-2. Otro servicio (o varios) lo consumen.
-3. Cada consumer group lleva su propio avance (offset).
-
-En este sistema:
-
-- `order-service` publica en `order-events`.
-- `inventory-service` y `notification-service` consumen `order-events`.
-- `inventory-service` publica en `inventory-events`.
-- `order-service` y `notification-service` consumen `inventory-events`.
-
-## 3.1) Kafka en modo KRaft vs ZooKeeper (explicado facil)
-
-Este proyecto usa Kafka en modo `KRaft`.
-
-Que significa:
-
-- Kafka se autogestiona.
-- La metadata del cluster (topics, particiones, estado de brokers) la maneja Kafka.
-- No hace falta levantar ZooKeeper aparte.
-
-Diferencia rapida:
-
-- `KRaft`: menos piezas, mas simple para local y para aprender.
-- `Kafka + ZooKeeper`: arquitectura antigua con un servicio extra.
-
-Por que aqui usamos KRaft y no ZooKeeper:
-
-1. Arranque mas simple en Docker (un solo servicio principal).
-2. Enfoque alineado con la evolucion moderna de Kafka.
-
-Cuando si tendria sentido ZooKeeper:
-
-- Si trabajas con un entorno legacy ya montado asi.
-- Si estas en una migracion gradual y aun no puedes cambiar todo.
-
-## 4) Arquitectura Hexagonal sin tecnicismos raros
-
-La idea: proteger el dominio de negocio.
-
-- `domain`: reglas puras (sin Kafka, sin Spring, sin DB).
-- `application`: orquesta casos de uso.
-- `infrastructure`: detalles tecnicos (REST, Kafka, repositorios in-memory).
-
-Traduccion practica:
-
-- El dominio define **que necesita** (ports/interfaces).
-- Infraestructura implementa **como se hace** (adapters).
-
-Documento ampliado de arquitectura:
-
-- `ARCHITECTURE.md`
-
-## 5) Requisitos para ejecutar en local (Windows)
-
-- Java 17 o superior
-- Docker Desktop (si usaras Kafka con Docker)
-- Maven Wrapper del proyecto (`mvnw.cmd`)
-
-## 6) Levantar Kafka con Docker (opcion recomendada)
-
-Desde `C:\Users\joter\IdeaProjects\demo`:
-
-```bat
-docker compose up -d
-docker ps
-```
-
-Debes ver un contenedor llamado `kafka-broker`.
-
-> Nota: tu repo usa `docker-compose.yml`, por eso `docker compose` funciona si Docker Desktop esta bien instalado y levantado.
-
-## 7) Error que te aparecio y como resolverlo
-
-Tu error:
-
-`open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified`
-
-Significa que Docker Desktop no esta corriendo o el engine Linux no esta activo.
-
-Pasos de solucion (en orden):
-
-1. Abre Docker Desktop manualmente.
-2. Espera a que diga "Engine running".
-3. En terminal nueva, verifica:
-
-```bat
-docker version
-docker info
-```
-
-4. Si falla, reinicia Docker Desktop.
-5. Si sigue fallando, reinicia Windows.
-6. Si usas WSL2, verifica que este habilitado en Docker Desktop settings.
-7. Reintenta:
+### 1) Construir imagenes
 
 ```bat
 cd C:\Users\joter\IdeaProjects\demo
-docker compose up -d
-docker ps
+docker build -f order-service\Dockerfile -t demo/order-service:local .
+docker build -f inventory-service\Dockerfile -t demo/inventory-service:local .
+docker build -f notification-service\Dockerfile -t demo/notification-service:local .
 ```
 
-## 8) Kafka sin Docker (opcion manual)
-
-Si no quieres Docker, puedes ejecutar Kafka local manualmente.
-
-Pasos generales:
-
-1. Descargar Kafka binario desde Apache Kafka oficial.
-2. Descomprimir, por ejemplo en `C:\tools\kafka`.
-3. Crear un `KAFKA_CLUSTER_ID`.
-4. Formatear storage KRaft.
-5. Levantar broker en modo KRaft.
-
-Ejemplo de comandos (PowerShell/cmd con scripts `.bat`):
+### 2) Desplegar en Kubernetes
 
 ```bat
-cd C:\tools\kafka
-bin\windows\kafka-storage.bat random-uuid
-bin\windows\kafka-storage.bat format -t TU_CLUSTER_ID -c config\kraft\server.properties
-bin\windows\kafka-server-start.bat config\kraft\server.properties
+kubectl apply -k k8s/overlays/local
+kubectl get pods -n demo -w
 ```
 
-Despues, ajusta `spring.kafka.bootstrap-servers` de cada microservicio si no usas `localhost:9092`.
-
-## 9) Compilar y levantar microservicios modulares
-
-### 9.1 Compilar todo
-
-Desde la raiz del repo:
+### 3) Exponer puertos en local
 
 ```bat
-cd C:\Users\joter\IdeaProjects\demo
-mvnw.cmd clean package -DskipTests
+kubectl port-forward -n demo svc/order-service 8081:8081
 ```
-
-### 9.2 Levantar cada modulo en una terminal distinta
-
-Terminal 1:
 
 ```bat
-cd C:\Users\joter\IdeaProjects\demo\order-service
-..\mvnw.cmd spring-boot:run
+kubectl port-forward -n demo svc/inventory-service 8082:8082
 ```
-
-Terminal 2:
 
 ```bat
-cd C:\Users\joter\IdeaProjects\demo\inventory-service
-..\mvnw.cmd spring-boot:run
+kubectl port-forward -n demo svc/notification-service 8083:8083
 ```
 
-Terminal 3:
+## Pruebas API
+
+### Con `curl.exe` (cmd o PowerShell)
 
 ```bat
-cd C:\Users\joter\IdeaProjects\demo\notification-service
-..\mvnw.cmd spring-boot:run
+curl.exe -X POST http://localhost:8081/api/orders -H "Content-Type: application/json" -d "{\"productId\":\"LAPTOP-001\",\"quantity\":1,\"customerEmail\":\"test@email.com\"}"
+curl.exe http://localhost:8081/api/orders
+curl.exe http://localhost:8082/api/inventory/LAPTOP-001
+curl.exe http://localhost:8083/api/notifications
 ```
 
-## 10) Prueba funcional completa
+### Con PowerShell
 
-Crear pedido:
+```powershell
+Invoke-RestMethod -Method POST -Uri "http://localhost:8081/api/orders" -ContentType "application/json" -Body '{"productId":"LAPTOP-001","quantity":1,"customerEmail":"test@email.com"}'
+Invoke-RestMethod -Method GET -Uri "http://localhost:8083/api/notifications"
+```
+
+## Notificaciones vacias: por que pasa
+
+Causas habituales:
+
+1. `notification-service` arranco despues de publicar eventos.
+2. Kafka no estaba disponible en ese momento.
+3. El mensaje fallo en consumo y fue a DLQ.
+
+Diagnostico rapido:
 
 ```bat
-curl -X POST http://localhost:8081/api/orders -H "Content-Type: application/json" -d "{\"productId\":\"LAPTOP-001\",\"quantity\":2,\"customerEmail\":\"juan@email.com\"}"
+kubectl logs -n demo deploy/notification-service --tail=200
+kubectl logs -n demo deploy/inventory-service --tail=200
+kubectl logs -n demo deploy/order-service --tail=200
 ```
 
-Ver pedidos:
+## DLQ
 
-```bat
-curl http://localhost:8081/api/orders
-```
+Cuando un listener falla varias veces, el evento se envia a `*.dlq` para no bloquear el flujo principal.
 
-Ver inventario:
-
-```bat
-curl http://localhost:8082/api/inventory/LAPTOP-001
-```
-
-Ver notificaciones:
-
-```bat
-curl http://localhost:8083/api/notifications
-```
-
-## 11) DLQ: que es y como probarla
-
-Que hace DLQ en este proyecto:
-
-- Un listener falla (ejemplo: JSON invalido).
-- Reintenta 3 veces con backoff de 1 segundo.
-- Si sigue fallando, el mensaje va a `topic + .dlq`.
-
-Probar DLQ con `order-events`:
+Ejemplo (entorno Docker de Kafka):
 
 ```bat
 docker exec -it kafka-broker /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic order-events
 ```
 
-Escribe en consola:
-
-```text
-mensaje-invalido-para-dlq
-```
-
-Consumir DLQ:
+Publica un mensaje invalido y luego consume:
 
 ```bat
 docker exec -it kafka-broker /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic order-events.dlq --from-beginning --timeout-ms 10000
 ```
 
-## 12) Estructura de carpetas (simplificada)
 
-```text
-demo/
-  order-service/
-  inventory-service/
-  notification-service/
-  docker-compose.yml
-  ARCHITECTURE.md
-  README.md
+## Documentacion complementaria
+
+- Arquitectura: `ARCHITECTURE.md`
+- Kubernetes paso a paso: `k8s/README.md`
+
+## Limpieza
+
+```bat
+kubectl delete -k k8s/overlays/local
 ```
-
-## 13) Ruta de aprendizaje recomendada
-
-1. Ejecuta todo y prueba endpoints.
-2. Sigue un evento extremo a extremo en logs.
-3. Rompe un mensaje para ver DLQ en accion.
-4. Lee `ARCHITECTURE.md` para entender ports/adapters por capa.
-5. Repite cambiando una regla de dominio para ver impacto real.
