@@ -1,7 +1,7 @@
 package com.example.orderservice.infrastructure.adapter.output.persistence;
 
 import com.example.orderservice.domain.model.Order;
-import com.example.orderservice.domain.port.output.OrderRepositoryPort;
+import com.example.orderservice.application.port.output.OrderRepositoryPort;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;

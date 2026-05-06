@@ -1,4 +1,4 @@
-package com.example.orderservice.domain.exception;
+package com.example.orderservice.application.exception;
 
 /**
  * Excepción de dominio: datos de pedido inválidos o transición de estado ilegal.

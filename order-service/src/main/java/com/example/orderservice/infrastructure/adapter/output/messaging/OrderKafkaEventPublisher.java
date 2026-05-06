@@ -1,7 +1,7 @@
 package com.example.orderservice.infrastructure.adapter.output.messaging;
 
 import com.example.orderservice.domain.model.Order;
-import com.example.orderservice.domain.port.output.OrderEventPublisherPort;
+import com.example.orderservice.application.port.output.OrderEventPublisherPort;
 import com.example.orderservice.infrastructure.adapter.output.messaging.dto.OrderCreatedEventMessage;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;

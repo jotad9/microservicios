@@ -1,4 +1,4 @@
-package com.example.orderservice.domain.port.input;
+package com.example.orderservice.application.port.input;
 
 import com.example.orderservice.domain.model.OrderStatus;
 

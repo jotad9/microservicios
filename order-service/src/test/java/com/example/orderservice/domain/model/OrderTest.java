@@ -1,6 +1,6 @@
 package com.example.orderservice.domain.model;
 
-import com.example.orderservice.domain.exception.InvalidOrderException;
+import com.example.orderservice.application.exception.InvalidOrderException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

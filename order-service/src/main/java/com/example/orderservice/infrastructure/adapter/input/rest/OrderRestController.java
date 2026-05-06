@@ -1,8 +1,8 @@
 package com.example.orderservice.infrastructure.adapter.input.rest;
 
 import com.example.orderservice.domain.model.Order;
-import com.example.orderservice.domain.port.input.CreateOrderUseCase;
-import com.example.orderservice.domain.port.input.GetOrderUseCase;
+import com.example.orderservice.application.port.input.CreateOrderUseCase;
+import com.example.orderservice.application.port.input.GetOrderUseCase;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;

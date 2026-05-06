@@ -1,6 +1,6 @@
 package com.example.orderservice.domain.model;
 
-import com.example.orderservice.domain.exception.InvalidOrderException;
+import com.example.orderservice.application.exception.InvalidOrderException;
 
 import java.time.LocalDateTime;
 import java.util.UUID;

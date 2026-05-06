@@ -1,4 +1,4 @@
-package com.example.orderservice.domain.exception;
+package com.example.orderservice.application.exception;
 
 /**
  * Excepción de dominio: pedido no encontrado.

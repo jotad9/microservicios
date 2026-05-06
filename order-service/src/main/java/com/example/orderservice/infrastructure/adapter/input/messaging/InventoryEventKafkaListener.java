@@ -1,7 +1,7 @@
 package com.example.orderservice.infrastructure.adapter.input.messaging;
 
 import com.example.orderservice.domain.model.OrderStatus;
-import com.example.orderservice.domain.port.input.UpdateOrderStatusUseCase;
+import com.example.orderservice.application.port.input.UpdateOrderStatusUseCase;
 import com.example.orderservice.infrastructure.adapter.input.messaging.dto.InventoryEventMessage;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;

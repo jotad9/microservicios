@@ -1,13 +1,13 @@
 package com.example.orderservice.application.service;
 
-import com.example.orderservice.domain.exception.OrderNotFoundException;
+import com.example.orderservice.application.exception.OrderNotFoundException;
 import com.example.orderservice.domain.model.Order;
 import com.example.orderservice.domain.model.OrderStatus;
-import com.example.orderservice.domain.port.input.CreateOrderUseCase;
-import com.example.orderservice.domain.port.input.GetOrderUseCase;
-import com.example.orderservice.domain.port.input.UpdateOrderStatusUseCase;
-import com.example.orderservice.domain.port.output.OrderEventPublisherPort;
-import com.example.orderservice.domain.port.output.OrderRepositoryPort;
+import com.example.orderservice.application.port.input.CreateOrderUseCase;
+import com.example.orderservice.application.port.input.GetOrderUseCase;
+import com.example.orderservice.application.port.input.UpdateOrderStatusUseCase;
+import com.example.orderservice.application.port.output.OrderEventPublisherPort;
+import com.example.orderservice.application.port.output.OrderRepositoryPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
