@@ -213,7 +213,188 @@ docker build -f notification-service\Dockerfile -t demo/notification-service:loc
 kubectl apply -k k8s/overlays/local
 ```
 
-## 13) Resumen final
+## 13) Flujo detallado de createOrder — los 2 caminos que se abren
+
+Cuando llega un `POST /api/orders`, el sistema abre **2 flujos independientes** después del servicio de aplicación.
+
+### 🔵 Flujo 1 — Persistencia en Base de Datos
+
+```text
+HTTP POST /orders
+      │
+      ▼
+OrderController  (Adaptador driving - REST)
+      │  llama al puerto de entrada
+      ▼
+CreateOrderUseCase  (interfaz / puerto de entrada)
+      │  implementado por
+      ▼
+OrderApplicationService.createOrder()
+      │
+      │  orderRepository.save(order)
+      ▼
+OrderRepositoryPort  (interfaz - puerto de salida)
+      │  implementado por
+      ▼
+OrderRepositoryAdapter  (Adaptador driven - JPA / InMemory)
+      │  convierte Order → OrderEntity (si es JPA)
+      ▼
+JpaRepository / Spring Data
+      │
+      ▼
+💾 BASE DE DATOS (H2 / PostgreSQL)
+```
+
+### 🟠 Flujo 2 — Publicación de Evento en Kafka
+
+```text
+OrderApplicationService.createOrder()
+      │
+      │  orderEventPublisher.publishOrderCreated(order)
+      ▼
+OrderEventPublisherPort  (interfaz - puerto de salida)
+      │  implementado por
+      ▼
+KafkaOrderEventPublisher  (Adaptador driven - Kafka)
+      │  serializa Order → OrderCreatedEvent (JSON)
+      ▼
+KafkaTemplate.send("order-events", event)
+      │
+      ▼
+📨 KAFKA (topic: order-events)
+      │
+      ├──▶ inventory-service  (consume el evento → reserva stock)
+      │
+      └──▶ notification-service  (consume el evento → envía email)
+```
+
+> **Los 2 flujos son independientes:** si Kafka falla, la BD ya guardó el pedido.
+> Si la BD falla, nunca llega a publicar en Kafka.
+
+---
+
+### 🗺️ Vista general del sistema completo
+
+```text
+                    ┌─────────────────────────────────┐
+                    │         ORDER-SERVICE            │
+                    │                                  │
+[Cliente] ─HTTP──▶ │  Controller                      │
+                    │      │                           │
+                    │      ▼                           │
+                    │  CreateOrderUseCase (puerto)     │
+                    │      │                           │
+                    │      ▼                           │
+                    │  OrderApplicationService         │
+                    │      │                           │
+                    │   ┌──┴──────────────────┐        │
+                    │   │                     │        │
+                    │   ▼                     ▼        │
+                    │ RepositoryPort    EventPublisherPort│
+                    │  (interfaz)         (interfaz)   │
+                    │   │                     │        │
+                    └───┼─────────────────────┼────────┘
+                        │                     │
+                        ▼                     ▼
+                    💾 Base de          📨 Kafka
+                     Datos               Topic
+                                          │
+                              ┌───────────┴───────────┐
+                              ▼                       ▼
+                    inventory-service      notification-service
+                    (reserva stock)        (envía email)
+```
+
+---
+
+## 14) Repositorio InMemory vs JPA — cómo funciona el save()
+
+`Order` es una **entidad de dominio pura**, sin ninguna anotación JPA (`@Entity`, `@Table`, etc.).
+El `save()` no va directo a una BD, va primero a un **puerto** (interfaz), y el adaptador decide cómo guardar.
+
+### Ahora mismo — InMemory (desarrollo/tests)
+
+```java
+// Solo guarda el objeto Order en un HashMap en RAM
+public Order save(Order order) {
+    orders.put(order.getId(), order);  // desaparece al reiniciar la app
+    return order;
+}
+```
+
+### Con Base de Datos real — flujo JPA
+
+```text
+OrderApplicationService
+        │
+        │  orderRepository.save(order)  ← habla con la interfaz
+        ▼
+OrderRepositoryPort (interfaz)
+        │  Spring inyecta el adaptador JPA automáticamente
+        ▼
+JpaOrderRepositoryAdapter
+        │
+        ├─ 1. Order (dominio) ──▶ OrderEntity (JPA)   [mapper]
+        │
+        ├─ 2. jpaRepo.save(entity) ──▶ Spring genera:
+        │      INSERT INTO orders (id, product_id, quantity...) VALUES (...)
+        │
+        └─ 3. devuelve Order (dominio) limpio
+```
+
+Para cambiar de InMemory a JPA **no se toca ni una línea del dominio ni de la aplicación**.
+Solo se intercambia el adaptador activo:
+
+```text
+              OrderRepositoryPort (interfaz)
+                       │
+          ┌────────────┴────────────┐
+          ▼                         ▼
+InMemoryOrderRepository      JpaOrderRepositoryAdapter
+(desarrollo / tests)          (producción con BD real)
+```
+
+---
+
+## 15) ReservationResult — el objeto que viaja entre servicios
+
+Cuando `inventory-service` termina de procesar la reserva, construye un **Value Object** con el resultado:
+
+```java
+ReservationResult result = ReservationResult.success(
+    orderId,    // "order-123"
+    productId,  // "product-ABC"
+    "Stock reservado: 3 unidades de Laptop Gamer"
+);
+```
+
+Usa un **Factory Method estático** para que el código sea legible:
+
+| Sin Factory Method | Con Factory Method |
+|---|---|
+| `new ReservationResult(id, pid, true, msg)` | `ReservationResult.success(id, pid, msg)` |
+| Hay que saber que `true` = éxito | El nombre lo dice solo |
+| Fácil equivocarse con el booleano | Intuitivo y limpio |
+
+El objeto viaja así:
+
+```text
+ReservationResult.success(...)
+        │
+        ▼
+inventoryEventPublisher.publishInventoryResult(result)
+        │
+        ▼
+Kafka publica en inventory-events
+        │
+        ▼
+order-service / notification-service reciben:
+"✅ el stock SÍ fue reservado para este pedido"
+```
+
+---
+
+## 16) Resumen final
 
 Si recuerdas solo una cosa, que sea esta:
 

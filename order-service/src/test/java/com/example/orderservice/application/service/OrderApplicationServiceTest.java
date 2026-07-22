@@ -1,11 +1,11 @@
 package com.example.orderservice.application.service;
 
-import com.example.orderservice.domain.exception.InvalidOrderException;
-import com.example.orderservice.domain.exception.OrderNotFoundException;
+import com.example.orderservice.application.exception.InvalidOrderException;
+import com.example.orderservice.application.exception.OrderNotFoundException;
 import com.example.orderservice.domain.model.Order;
 import com.example.orderservice.domain.model.OrderStatus;
-import com.example.orderservice.domain.port.output.OrderEventPublisherPort;
-import com.example.orderservice.domain.port.output.OrderRepositoryPort;
+import com.example.orderservice.application.port.output.OrderEventPublisherPort;
+import com.example.orderservice.application.port.output.OrderRepositoryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
