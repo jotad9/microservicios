@@ -3,7 +3,156 @@
 > [← Volver al índice](./README.md)
 
 ---
+### "¿Qué es la POO (Programación Orientada a Objetos)? Explícame sus pilares"
 
+POO = modelar el software como **objetos** que combinan **datos (atributos)** y **comportamiento (métodos)**, en lugar de funciones sueltas que manipulan datos sueltos.
+
+```
+Clase   → el MOLDE / plano (define atributos y métodos)
+Objeto  → una INSTANCIA concreta de esa clase (new Account(...))
+```
+
+```java
+public class Account {                       // clase
+    private String iban;                     // atributos (estado)
+    private BigDecimal balance;
+
+    public void deposit(BigDecimal amount) { // método (comportamiento)
+        this.balance = this.balance.add(amount);
+    }
+}
+
+Account a = new Account();                   // objeto
+```
+
+---
+
+#### Los 4 pilares
+
+**1. Encapsulación** — ocultar el estado interno y exponer solo lo necesario mediante métodos. Protege la integridad de los datos.
+
+```java
+public class Account {
+    private BigDecimal balance;              // nadie lo toca desde fuera
+
+    public void withdraw(BigDecimal amount) {
+        if (amount.compareTo(balance) > 0) {
+            throw new InsufficientFundsException(iban);   // la regla de negocio vive AQUÍ
+        }
+        balance = balance.subtract(amount);
+    }
+    public BigDecimal getBalance() { return balance; }    // sin setBalance() público
+}
+// ❌ account.balance = -5000;   → no compila
+// ✅ account.withdraw(...)      → pasa siempre por la validación
+```
+
+**2. Herencia** — una clase hija reutiliza y extiende a una clase padre (`extends`). Relación **"es un"**.
+
+```java
+public abstract class Account {
+    protected String iban;
+    protected BigDecimal balance;
+    public abstract BigDecimal calculateFee();
+}
+
+public class SavingsAccount extends Account {
+    @Override
+    public BigDecimal calculateFee() { return BigDecimal.ZERO; }
+}
+
+public class CurrentAccount extends Account {
+    @Override
+    public BigDecimal calculateFee() { return new BigDecimal("2.50"); }
+}
+```
+
+**3. Polimorfismo** — el mismo mensaje, distinto comportamiento según el tipo real del objeto. Se resuelve **en ejecución** (dynamic dispatch).
+
+```java
+List<Account> accounts = List.of(new SavingsAccount(), new CurrentAccount());
+
+for (Account acc : accounts) {
+    acc.calculateFee();   // cada una ejecuta SU versión, sin if/else ni instanceof
+}
+
+// Overriding (sobrescritura) → polimorfismo en ejecución (hijo redefine al padre)
+// Overloading (sobrecarga)   → mismo nombre, distintos parámetros, se resuelve en compilación
+```
+
+**4. Abstracción** — mostrar **qué** hace algo y ocultar **cómo** lo hace. Se logra con interfaces y clases abstractas.
+
+```java
+public interface PaymentGateway {
+    PaymentResult charge(PaymentRequest req);   // el QUÉ
+}
+
+@Service class StripeGateway implements PaymentGateway { ... }   // el CÓMO (uno de varios)
+@Service class RedsysGateway implements PaymentGateway { ... }
+
+// El servicio depende de la abstracción, no de la implementación:
+public class PaymentService {
+    private final PaymentGateway gateway;        // inyección por constructor
+}
+```
+
+> Esto es exactamente lo que hace Spring con la **inyección de dependencias**: tú programas contra interfaces y el contenedor decide qué implementación inyectar.
+
+---
+
+#### Preguntas de seguimiento típicas
+
+**¿Clase abstracta vs interfaz?**
+
+```
+Clase abstracta:  puede tener estado (atributos) y constructor, métodos con y sin implementar.
+                  Una clase solo puede extender UNA. Úsala para compartir código/estado entre
+                  clases muy relacionadas ("es un").
+
+Interfaz:         define un CONTRATO (desde Java 8 admite default/static methods, sin estado).
+                  Una clase puede implementar VARIAS. Úsala para capacidades o roles
+                  ("puede hacer"): Comparable, Serializable, PaymentGateway.
+```
+
+**¿Herencia o composición?**
+
+```java
+// Herencia → "es un"      (Savings ES UNA Account)
+// Composición → "tiene un" (PaymentService TIENE UN PaymentGateway)
+
+// Regla de oro: "Favorece composición sobre herencia".
+// La herencia acopla fuerte hijo-padre y rompe fácilmente si el padre cambia.
+// La composición es más flexible, fácil de testear (mocks) y es el modelo de Spring.
+```
+
+**¿Qué es `this` y `super`?**
+
+```java
+this.balance   → atributo de ESTE objeto
+super.method() → llama a la versión del PADRE
+super(...)     → llama al constructor del padre (debe ser la primera línea)
+```
+
+**¿Qué modificadores de acceso hay?**
+
+```
+private    → solo dentro de la propia clase
+(default)  → mismo paquete
+protected  → mismo paquete + clases hijas
+public     → cualquiera
+```
+
+**¿Qué relación tiene la POO con SOLID?**
+
+```
+S – Single Responsibility → una clase, una razón para cambiar
+O – Open/Closed           → abierto a extensión (polimorfismo), cerrado a modificación
+L – Liskov Substitution   → un hijo debe poder sustituir al padre sin romper nada
+I – Interface Segregation → interfaces pequeñas y específicas
+D – Dependency Inversion  → depender de abstracciones, no de clases concretas
+```
+
+> Respuesta clave de entrevista: "La POO organiza el código en objetos con estado y comportamiento. Sus 4 pilares son **encapsulación** (proteger el estado), **herencia** (reutilizar), **polimorfismo** (mismo contrato, distinto comportamiento) y **abstracción** (ocultar el cómo). En la práctica, en Spring uso interfaces + inyección de dependencias y prefiero composición sobre herencia."
 ## Pregunta 6 — `@Transactional(propagation = REQUIRES_NEW)` vs `REQUIRED`
 
 | | `REQUIRED` (default) | `REQUIRES_NEW` |

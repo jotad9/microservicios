@@ -221,9 +221,9 @@ RestClient es el cliente HTTP moderno de Spring 6+ (reemplaza a `RestTemplate`).
 @Bean
 public RestClient inventoryClient() {
     return RestClient.builder()
-        .baseUrl("http://inventory-service")
-        .defaultHeader("Content-Type", "application/json")
-        .build();
+            .baseUrl("http://inventory-service")
+            .defaultHeader("Content-Type", "application/json")
+            .build();
 }
 
 // Uso en servicio
@@ -233,25 +233,40 @@ public class OrderService {
 
     public StockResponse checkStock(String itemId) {
         return restClient.get()
-            .uri("/api/stock/{id}", itemId)
-            .retrieve()
-            .body(StockResponse.class);
+                .uri("/api/stock/{id}", itemId)
+                .retrieve()
+                .body(StockResponse.class);
     }
 
     public OrderResponse createOrder(OrderRequest request) {
         return restClient.post()
-            .uri("/api/orders")
-            .body(request)
-            .retrieve()
-            .onStatus(HttpStatusCode::is4xxClientError, (req, res) -> {
-                throw new BusinessException("Error al crear orden");
-            })
-            .body(OrderResponse.class);
+                .uri("/api/orders")
+                .body(request)
+                .retrieve()
+                .onStatus(HttpStatusCode::is4xxClientError, (req, res) -> {
+                    throw new BusinessException("Error al crear orden");
+                })
+                .body(OrderResponse.class);
     }
 }
 ```
 
 **Cuándo usarlo:** necesitas respuesta inmediata y el flujo depende del resultado (validar stock antes de confirmar orden).
+
+**¿Por qué `OrderService` no llama a `inventoryClient()` como una función normal?**
+
+`inventoryClient()` no es un método que tú invocas — es una "receta" que Spring ejecuta **una sola vez**, al arrancar la aplicación, para construir el bean. El objeto resultante se guarda en el contenedor de Spring y se inyecta automáticamente donde haga falta:
+
+**How Spring wires it together:**
+
+1. The app starts.
+2. Spring runs `inventoryClient()` **once** → gets back a configured `RestClient`.
+3. Spring stores it in the container under the name `"inventoryClient"`.
+4. Spring sees that `OrderService` needs a `RestClient` in its constructor.
+5. Since there's only **one** bean of type `RestClient`, Spring injects it there automatically — this is *"autowiring by type"*, the names don't need to match.
+6. Inside `OrderService`, the `restClient` field now points to that same object.
+
+Tú nunca escribes `inventoryClient()` en ningún otro sitio del código: pides un `RestClient` por constructor y Spring te entrega el que ya construyó. Es la base de la Inversión de Control (IoC).
 
 ---
 
@@ -499,6 +514,82 @@ public class TransferSaga {
 
 ---
 
+### 🆚 Saga vs `@Transactional` — ¿por qué no basta con `@Transactional`?
+
+La diferencia es de **alcance**: uno funciona dentro de una sola base de datos, el otro coordina varias.
+
+**`@Transactional`:**
+
+```java
+@Transactional
+public void transfer(Account from, Account to, BigDecimal amount) {
+    from.debit(amount);   // UPDATE en la misma BD
+    to.credit(amount);    // UPDATE en la misma BD
+    // Si algo falla aquí → el gestor de transacciones de Spring hace
+    // un ROLLBACK automático de TODO, porque las dos operaciones viven
+    // en la MISMA base de datos y el mismo proceso.
+}
+```
+
+Solo funciona cuando **todo el trabajo cabe en una única base de datos** gestionada por un único `DataSource`/`TransactionManager`. Es atomicidad real, garantizada por el motor de BD (ACID). Si algo falla, la base de datos deshace los cambios por ti — tú no escribes ningún código de "deshacer".
+
+**Saga:** aquí `DebitCommand` va a `account-service` (su propia BD) y `CreditCommand` va a `ledger-service` (OTRA BD distinta, en OTRO proceso). No existe ningún `@Transactional` que pueda envolver ambas llamadas, porque **no hay una transacción de base de datos compartida entre dos microservicios** — cada uno tiene su propio `TransactionManager`, y no hay forma de hacer un `ROLLBACK` que alcance a los dos a la vez.
+
+Por eso, cuando falla el paso 3 (`CreditTargetAccount`), el débito del paso 1 **ya se comprometió de verdad** en la BD de `account-service` — no hay vuelta atrás automática. La Saga soluciona esto enviando un comando NUEVO y explícito (`RefundCommand`) que deshace manualmente lo que ya se guardó. Eso es una "compensación", no un rollback.
+
+**La tabla que resume la diferencia:**
+
+| | `@Transactional` | Saga |
+|---|---|---|
+| **Alcance** | Una BD, un proceso | Varias BDs, varios servicios |
+| **Atomicidad** | Real (ACID, garantizada por la BD) | No real — es **consistencia eventual** |
+| **Cómo deshace un fallo** | `ROLLBACK` automático del motor de BD | Comandos de compensación escritos a mano (`RefundCommand`, `ReleaseReservedFunds`...) |
+| **Cuándo se nota el fallo** | Antes de que nada se comprometa | Después — los pasos anteriores ya se guardaron de verdad |
+
+**No son excluyentes, se usan JUNTOS a distinto nivel:** dentro de `account-service`, el método que procesa `DebitCommand` probablemente SÍ lleva su propio `@Transactional` — para garantizar que, DENTRO de ese único servicio, el UPDATE de saldo se hace de forma atómica. La Saga no reemplaza a `@Transactional`; opera un nivel por encima, coordinando varios `@Transactional` locales e independientes cuando el flujo cruza fronteras de microservicio.
+
+**Frase para el entrevistador:**
+> *"`@Transactional` me da atomicidad real, pero solo dentro de una base de datos. En cuanto el flujo de negocio cruza microservicios —cada uno con su propia BD— ya no hay una transacción distribuida real que pueda hacer rollback automático. Ahí es donde uso Saga: cada paso se compromete de verdad en su propio servicio (normalmente con su propio `@Transactional` local), y si un paso posterior falla, no deshago con un rollback sino con una compensación explícita que revierte el efecto del paso anterior."*
+
+---
+
+### 🧩 ¿Dónde vive `TransferSaga`? — el orquestador es un microservicio más
+
+`TransferSaga` **no vive dentro de `account-service` ni de `ledger-service`**. Es su propio componente, normalmente desplegado como un microservicio independiente (algo así como `transfer-orchestrator-service` o `saga-service`). No tiene lógica de negocio propia (no sabe calcular intereses, ni validar IBANs) — su única responsabilidad es **coordinar la secuencia de pasos** enviando comandos y reaccionando a eventos de los demás.
+
+Así que en el ejemplo de la Saga de transferencia hay realmente **3 microservicios en juego**:
+
+```
+┌──────────────────────────┐
+│  transfer-orchestrator    │  ← TransferSaga vive AQUÍ (su propio servicio)
+│  (Saga Manager)           │     No tiene BD de negocio, solo el estado de la saga
+└──────────┬────────────────┘
+           │ envía comandos / escucha eventos (vía Kafka o un CommandGateway)
+     ┌─────┴─────┐
+     ▼           ▼
+┌──────────┐  ┌──────────┐
+│ account- │  │ ledger-  │  ← cada uno con su propia BD y su propio @Transactional local
+│ service  │  │ service  │
+└──────────┘  └──────────┘
+```
+
+**Cuándo usarías este patrón (orquestación) en vez de otra cosa:**
+
+1. **Cuando el flujo cruza 3 o más microservicios** — con 2 servicios, muchas veces te apañas con *choreography* (cada servicio escucha el evento del anterior y reacciona, sin un director central). Pero en cuanto metes un tercero (aquí: orquestador + account-service + ledger-service), la coreografía se vuelve difícil de seguir: nadie tiene una vista completa de "¿en qué paso está la transferencia X ahora mismo?". La orquestación centraliza eso en un solo sitio.
+
+2. **Cuando necesitas trazabilidad y auditoría del flujo completo** — en banca esto es crítico. Con un orquestador, `TransferSaga` mantiene el estado de CADA transferencia (`transferId`) y puedes consultar en qué paso está, si falló, y qué compensación se ejecutó. Con coreografía pura, reconstruir eso significa rastrear eventos por todos los servicios.
+
+3. **Cuando el orden de los pasos importa y puede cambiar** — si mañana necesitas añadir un paso de "verificación antifraude" ANTES del crédito, con orquestación solo tocas `TransferSaga`. Con coreografía, tendrías que tocar la lógica de reacción a eventos en varios servicios a la vez.
+
+4. **Cuando necesitas timeouts y reintentos centralizados** — "si `ledger-service` no responde en 30 segundos, compensa automáticamente" es una regla que el orquestador puede aplicar de forma uniforme a toda la saga.
+
+**Cuándo NO lo usarías (y preferirías choreography):** flujos simples de 2 pasos donde el acoplamiento de "un servicio reacciona directamente al evento del otro" es aceptable y no necesitas un componente adicional que mantener y desplegar — por ejemplo, `order-service` publica `OrderCreated` y `inventory-service` simplemente reacciona reservando stock, sin que nadie tenga que orquestar nada.
+
+**Frase para el entrevistador:**
+> *"Elegiría orquestación cuando el flujo involucra tres o más servicios, necesito visibilidad centralizada del estado de cada transacción distribuida, y el orden de los pasos es probable que cambie. El orquestador —en este caso `TransferSaga`— es un microservicio en sí mismo, separado de `account-service` y `ledger-service`, sin lógica de negocio propia: solo coordina comandos y reacciona a eventos. Para flujos de dos pasos y bajo acoplamiento, usaría choreography en su lugar."*
+
+---
+
 ---
 
 
@@ -509,4 +600,3 @@ public class TransferSaga {
 - **Event Sourcing** — el estado se deriva de una secuencia de eventos
 - **Saga** — transacciones distribuidas con compensación
 - **Outbox Pattern** — atomicidad entre BD y Kafka (ver [`04_IDEMPOTENCIA.md`](./04_IDEMPOTENCIA.md))
-

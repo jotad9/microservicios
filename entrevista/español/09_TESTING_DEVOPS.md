@@ -8,14 +8,14 @@
 
 ```xml
 <dependency>
-    <groupId>org.testcontainers</groupId>
-    <artifactId>kafka</artifactId>
-    <scope>test</scope>
+   <groupId>org.testcontainers</groupId>
+   <artifactId>kafka</artifactId>
+   <scope>test</scope>
 </dependency>
 <dependency>
-    <groupId>org.testcontainers</groupId>
-    <artifactId>oracle-xe</artifactId>
-    <scope>test</scope>
+<groupId>org.testcontainers</groupId>
+<artifactId>oracle-xe</artifactId>
+<scope>test</scope>
 </dependency>
 ```
 
@@ -24,31 +24,31 @@
 @Testcontainers
 class PaymentIntegrationTest {
 
-    @Container
-    static KafkaContainer kafka = new KafkaContainer(
-        DockerImageName.parse("confluentinc/cp-kafka:7.5.0"));
+   @Container
+   static KafkaContainer kafka = new KafkaContainer(
+           DockerImageName.parse("confluentinc/cp-kafka:7.5.0"));
 
-    @Container
-    static OracleContainer oracle = new OracleContainer(
-        DockerImageName.parse("gvenzl/oracle-xe:21-slim"));
+   @Container
+   static OracleContainer oracle = new OracleContainer(
+           DockerImageName.parse("gvenzl/oracle-xe:21-slim"));
 
-    @DynamicPropertySource
-    static void configureProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
-        registry.add("spring.datasource.url", oracle::getJdbcUrl);
-        registry.add("spring.datasource.username", oracle::getUsername);
-        registry.add("spring.datasource.password", oracle::getPassword);
-    }
+   @DynamicPropertySource
+   static void configureProperties(DynamicPropertyRegistry registry) {
+      registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
+      registry.add("spring.datasource.url", oracle::getJdbcUrl);
+      registry.add("spring.datasource.username", oracle::getUsername);
+      registry.add("spring.datasource.password", oracle::getPassword);
+   }
 
-    @Test
-    void shouldPublishEventAfterPaymentCreation() {
-        paymentService.createPayment(new PaymentRequest("ES12...", BigDecimal.TEN, "EUR"));
+   @Test
+   void shouldPublishEventAfterPaymentCreation() {
+      paymentService.createPayment(new PaymentRequest("ES12...", BigDecimal.TEN, "EUR"));
 
-        ConsumerRecord<String, PaymentCreatedEvent> record =
-            KafkaTestUtils.getSingleRecord(consumer, "bank.payments.v1", Duration.ofSeconds(10));
+      ConsumerRecord<String, PaymentCreatedEvent> record =
+              KafkaTestUtils.getSingleRecord(consumer, "bank.payments.v1", Duration.ofSeconds(10));
 
-        assertThat(record.value().getAmount()).isEqualByComparingTo(BigDecimal.TEN);
-    }
+      assertThat(record.value().getAmount()).isEqualByComparingTo(BigDecimal.TEN);
+   }
 }
 ```
 
@@ -73,15 +73,15 @@ Con @DynamicPropertySource:
 ```java
 @DynamicPropertySource
 static void configureProperties(DynamicPropertyRegistry registry) {
-    // kafka.getBootstrapServers() devuelve "localhost:32891" (el puerto real del contenedor)
-    registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
+   // kafka.getBootstrapServers() devuelve "localhost:32891" (el puerto real del contenedor)
+   registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
 
-    // oracle.getJdbcUrl() devuelve "jdbc:oracle:thin:@localhost:49312/XE"
-    registry.add("spring.datasource.url",      oracle::getJdbcUrl);
-    registry.add("spring.datasource.username", oracle::getUsername);
-    registry.add("spring.datasource.password", oracle::getPassword);
-    //             ↑ nombre de la propiedad     ↑ Supplier<String>: se evalúa tarde,
-    //                                            cuando el contenedor ya está listo
+   // oracle.getJdbcUrl() devuelve "jdbc:oracle:thin:@localhost:49312/XE"
+   registry.add("spring.datasource.url",      oracle::getJdbcUrl);
+   registry.add("spring.datasource.username", oracle::getUsername);
+   registry.add("spring.datasource.password", oracle::getPassword);
+   //             ↑ nombre de la propiedad     ↑ Supplier<String>: se evalúa tarde,
+   //                                            cuando el contenedor ya está listo
 }
 ```
 
@@ -128,16 +128,16 @@ static void configureProperties(DynamicPropertyRegistry registry) {
 // El TransferService ni existe todavía → esto NI COMPILA
 @Test
 void shouldTransferMoneyBetweenAccounts() {
-    // GIVEN
-    Account origin = new Account("ES91...", BigDecimal.valueOf(1000));
-    Account dest   = new Account("DE89...", BigDecimal.ZERO);
+   // GIVEN
+   Account origin = new Account("ES91...", BigDecimal.valueOf(1000));
+   Account dest   = new Account("DE89...", BigDecimal.ZERO);
 
-    // WHEN
-    transferService.transfer(origin, dest, BigDecimal.valueOf(500));
+   // WHEN
+   transferService.transfer(origin, dest, BigDecimal.valueOf(500));
 
-    // THEN
-    assertThat(origin.getBalance()).isEqualByComparingTo("500");
-    assertThat(dest.getBalance()).isEqualByComparingTo("500");
+   // THEN
+   assertThat(origin.getBalance()).isEqualByComparingTo("500");
+   assertThat(dest.getBalance()).isEqualByComparingTo("500");
 }
 ```
 
@@ -145,10 +145,10 @@ void shouldTransferMoneyBetweenAccounts() {
 // 🟢 GREEN — Escribo el mínimo código para que compile y pase
 // Ugly pero funciona → eso es lo que buscamos en este paso
 public class TransferService {
-    public void transfer(Account from, Account to, BigDecimal amount) {
-        from.setBalance(from.getBalance().subtract(amount));
-        to.setBalance(to.getBalance().add(amount));
-    }
+   public void transfer(Account from, Account to, BigDecimal amount) {
+      from.setBalance(from.getBalance().subtract(amount));
+      to.setBalance(to.getBalance().add(amount));
+   }
 }
 // ✅ Test en verde
 ```
@@ -157,15 +157,15 @@ public class TransferService {
 // 🔵 REFACTOR — Mejoro sin romper el test
 // Extraigo la lógica a los propios objetos (principio Tell Don't Ask)
 public class Account {
-    public void debit(BigDecimal amount)  { this.balance = balance.subtract(amount); }
-    public void credit(BigDecimal amount) { this.balance = balance.add(amount); }
+   public void debit(BigDecimal amount)  { this.balance = balance.subtract(amount); }
+   public void credit(BigDecimal amount) { this.balance = balance.add(amount); }
 }
 
 public class TransferService {
-    public void transfer(Account from, Account to, BigDecimal amount) {
-        from.debit(amount);
-        to.credit(amount);
-    }
+   public void transfer(Account from, Account to, BigDecimal amount) {
+      from.debit(amount);
+      to.credit(amount);
+   }
 }
 // ✅ Test sigue en verde, código más limpio
 ```
@@ -178,26 +178,26 @@ public class TransferService {
 // 🔴 RED — Añado el caso de error
 @Test
 void shouldThrowWhenInsufficientFunds() {
-    Account origin = new Account("ES91...", BigDecimal.valueOf(100));
-    Account dest   = new Account("DE89...", BigDecimal.ZERO);
+   Account origin = new Account("ES91...", BigDecimal.valueOf(100));
+   Account dest   = new Account("DE89...", BigDecimal.ZERO);
 
-    // La excepción no existe todavía → test en rojo
-    assertThatThrownBy(() ->
-        transferService.transfer(origin, dest, BigDecimal.valueOf(500))
-    ).isInstanceOf(InsufficientFundsException.class)
-     .hasMessageContaining("100");   // muestra el saldo disponible en el mensaje
+   // La excepción no existe todavía → test en rojo
+   assertThatThrownBy(() ->
+           transferService.transfer(origin, dest, BigDecimal.valueOf(500))
+   ).isInstanceOf(InsufficientFundsException.class)
+           .hasMessageContaining("100");   // muestra el saldo disponible en el mensaje
 }
 ```
 
 ```java
 // 🟢 GREEN — Añado la validación mínima
 public void transfer(Account from, Account to, BigDecimal amount) {
-    if (from.getBalance().compareTo(amount) < 0) {
-        throw new InsufficientFundsException(
-            "Saldo insuficiente: disponible " + from.getBalance());
-    }
-    from.debit(amount);
-    to.credit(amount);
+   if (from.getBalance().compareTo(amount) < 0) {
+      throw new InsufficientFundsException(
+              "Saldo insuficiente: disponible " + from.getBalance());
+   }
+   from.debit(amount);
+   to.credit(amount);
 }
 // ✅ Los dos tests en verde
 ```
@@ -205,19 +205,19 @@ public void transfer(Account from, Account to, BigDecimal amount) {
 ```java
 // 🔵 REFACTOR — La validación va mejor en Account (es responsabilidad suya)
 public class Account {
-    public void debit(BigDecimal amount) {
-        if (balance.compareTo(amount) < 0) {
-            throw new InsufficientFundsException("Saldo insuficiente: " + balance);
-        }
-        this.balance = balance.subtract(amount);
-    }
+   public void debit(BigDecimal amount) {
+      if (balance.compareTo(amount) < 0) {
+         throw new InsufficientFundsException("Saldo insuficiente: " + balance);
+      }
+      this.balance = balance.subtract(amount);
+   }
 }
 
 public class TransferService {
-    public void transfer(Account from, Account to, BigDecimal amount) {
-        from.debit(amount);    // la validación está encapsulada aquí
-        to.credit(amount);
-    }
+   public void transfer(Account from, Account to, BigDecimal amount) {
+      from.debit(amount);    // la validación está encapsulada aquí
+      to.credit(amount);
+   }
 }
 // ✅ Los dos tests siguen en verde, mejor diseño
 ```
@@ -230,25 +230,25 @@ public class TransferService {
 // 🔴 RED
 @Test
 void shouldRejectNegativeOrZeroAmount() {
-    Account origin = new Account("ES91...", BigDecimal.valueOf(1000));
-    Account dest   = new Account("DE89...", BigDecimal.ZERO);
+   Account origin = new Account("ES91...", BigDecimal.valueOf(1000));
+   Account dest   = new Account("DE89...", BigDecimal.ZERO);
 
-    assertThatThrownBy(() ->
-        transferService.transfer(origin, dest, BigDecimal.ZERO)
-    ).isInstanceOf(IllegalArgumentException.class);
+   assertThatThrownBy(() ->
+           transferService.transfer(origin, dest, BigDecimal.ZERO)
+   ).isInstanceOf(IllegalArgumentException.class);
 
-    assertThatThrownBy(() ->
-        transferService.transfer(origin, dest, BigDecimal.valueOf(-100))
-    ).isInstanceOf(IllegalArgumentException.class);
+   assertThatThrownBy(() ->
+           transferService.transfer(origin, dest, BigDecimal.valueOf(-100))
+   ).isInstanceOf(IllegalArgumentException.class);
 }
 
 // 🟢 GREEN
 public void transfer(Account from, Account to, BigDecimal amount) {
-    if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-        throw new IllegalArgumentException("El importe debe ser positivo");
-    }
-    from.debit(amount);
-    to.credit(amount);
+   if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+      throw new IllegalArgumentException("El importe debe ser positivo");
+   }
+   from.debit(amount);
+   to.credit(amount);
 }
 // ✅ Los tres tests en verde
 ```
@@ -261,21 +261,21 @@ public void transfer(Account from, Account to, BigDecimal amount) {
 @Test
 void shouldSettlePaymentWhenFundsAvailable() {
 
-    // ── ARRANGE (Given) ─────────────────────────────────────────────────────
-    // Prepara el estado inicial: objetos, mocks, datos
-    Account account = new Account("ES91...", BigDecimal.valueOf(1000));
-    Payment payment = Payment.pending("pay_1", BigDecimal.valueOf(200), "EUR");
-    when(accountRepo.findByIban("ES91...")).thenReturn(Optional.of(account));
+   // ── ARRANGE (Given) ─────────────────────────────────────────────────────
+   // Prepara el estado inicial: objetos, mocks, datos
+   Account account = new Account("ES91...", BigDecimal.valueOf(1000));
+   Payment payment = Payment.pending("pay_1", BigDecimal.valueOf(200), "EUR");
+   when(accountRepo.findByIban("ES91...")).thenReturn(Optional.of(account));
 
-    // ── ACT (When) ──────────────────────────────────────────────────────────
-    // Ejecuta UNA SOLA acción — lo que estás probando
-    paymentService.settle(payment);
+   // ── ACT (When) ──────────────────────────────────────────────────────────
+   // Ejecuta UNA SOLA acción — lo que estás probando
+   paymentService.settle(payment);
 
-    // ── ASSERT (Then) ───────────────────────────────────────────────────────
-    // Verifica el resultado — puede haber varios asserts del MISMO comportamiento
-    assertThat(payment.getStatus()).isEqualTo(PaymentStatus.SETTLED);
-    assertThat(account.getBalance()).isEqualByComparingTo("800");
-    verify(eventPublisher).publish(any(PaymentSettledEvent.class));
+   // ── ASSERT (Then) ───────────────────────────────────────────────────────
+   // Verifica el resultado — puede haber varios asserts del MISMO comportamiento
+   assertThat(payment.getStatus()).isEqualTo(PaymentStatus.SETTLED);
+   assertThat(account.getBalance()).isEqualByComparingTo("800");
+   verify(eventPublisher).publish(any(PaymentSettledEvent.class));
 }
 ```
 
@@ -287,43 +287,85 @@ void shouldSettlePaymentWhenFundsAvailable() {
 @ExtendWith(MockitoExtension.class)
 class PaymentServiceTest {
 
-    @Mock
-    private AccountRepository accountRepo;    // Mockito crea un objeto falso
+   @Mock
+   private AccountRepository accountRepo;    // Mockito crea un objeto falso
 
-    @Mock
-    private EventPublisher eventPublisher;
+   @Mock
+   private EventPublisher eventPublisher;
 
-    @InjectMocks
-    private PaymentService paymentService;    // inyecta los mocks automáticamente
+   @InjectMocks
+   private PaymentService paymentService;    // inyecta los mocks automáticamente
 
-    @Test
-    void shouldPublishEventOnSuccess() {
-        // Configurar el mock — "cuando llamen a esto, devuelve aquello"
-        when(accountRepo.findByIban("ES91..."))
-            .thenReturn(Optional.of(new Account("ES91...", BigDecimal.valueOf(1000))));
+   @Test
+   void shouldPublishEventOnSuccess() {
+      // Configurar el mock — "cuando llamen a esto, devuelve aquello"
+      when(accountRepo.findByIban("ES91..."))
+              .thenReturn(Optional.of(new Account("ES91...", BigDecimal.valueOf(1000))));
 
-        paymentService.processPayment(new PaymentRequest("ES91...", BigDecimal.TEN));
+      paymentService.processPayment(new PaymentRequest("ES91...", BigDecimal.TEN));
 
-        // Verificar que se llamó al publisher exactamente una vez
-        verify(eventPublisher, times(1)).publish(any(PaymentCreatedEvent.class));
+      // Verificar que se llamó al publisher exactamente una vez
+      verify(eventPublisher, times(1)).publish(any(PaymentCreatedEvent.class));
 
-        // Verificar que NO se llamó al servicio de fraude (no era necesario)
-        verify(fraudService, never()).check(any());
-    }
+      // Verificar que NO se llamó al servicio de fraude (no era necesario)
+      verify(fraudService, never()).check(any());
+   }
 
-    @Test
+   @Test
+   void shouldThrowWhenAccountNotFound() {
+      when(accountRepo.findByIban(anyString())).thenReturn(Optional.empty());
+
+      assertThatThrownBy(() ->
+              paymentService.processPayment(new PaymentRequest("ES91...", BigDecimal.TEN))
+      ).isInstanceOf(AccountNotFoundException.class);
+
+      // Verificar que con cuenta no encontrada NUNCA se publica evento
+      verifyNoInteractions(eventPublisher);
+   }
+}
+```
+
+---
+
+### 🆚 Mockito vs JUnit — ¿son lo mismo?
+
+No. Resuelven problemas distintos y **se usan juntos**, no uno en vez del otro — es la confusión más típica al empezar con testing en Java.
+
+| | JUnit | Mockito |
+|---|---|---|
+| **Qué es** | El *framework de testing* — el motor que descubre, ejecuta y evalúa tus tests | Una *librería de mocking* — crea objetos falsos ("dobles") |
+| **Qué te da** | `@Test`, `@BeforeEach`, `@AfterEach`, el ciclo de vida del test, y las aserciones básicas (`assertEquals`, `assertThrows`...) | `@Mock`, `@InjectMocks`, `when(...).thenReturn(...)`, `verify(...)` |
+| **Responde a** | "¿Este método hace lo que debería?" | "¿Cómo pruebo esta clase SIN arrastrar sus dependencias reales (BD, APIs, colas)?" |
+| **Sin el otro** | Puedes escribir tests, pero si `PaymentService` depende de un `AccountRepository` conectado a Oracle, tu test unitario necesitaría una BD real levantada | Puedes crear un mock, pero necesitas un framework que descubra la clase de test, la ejecute y decida si pasó o falló — Mockito no tiene sentido sin JUnit (u otro test runner) |
+
+**Por qué se combinan — el mismo test anotado:**
+
+```java
+@ExtendWith(MockitoExtension.class)   // ← JUnit 5: engancha el motor de Mockito al ciclo de vida del test
+class PaymentServiceTest {
+
+    @Mock                              // ← Mockito: crea un AccountRepository falso, sin BD real
+    private AccountRepository accountRepo;
+
+    @InjectMocks                       // ← Mockito: inyecta ese mock dentro de PaymentService
+    private PaymentService paymentService;
+
+    @Test                              // ← JUnit: marca este método como un test y lo ejecuta
     void shouldThrowWhenAccountNotFound() {
-        when(accountRepo.findByIban(anyString())).thenReturn(Optional.empty());
+        when(accountRepo.findByIban(anyString()))     // ← Mockito: programa el comportamiento del mock
+            .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() ->
+        assertThatThrownBy(() ->                        // ← JUnit/AssertJ: verifica el resultado
             paymentService.processPayment(new PaymentRequest("ES91...", BigDecimal.TEN))
         ).isInstanceOf(AccountNotFoundException.class);
-
-        // Verificar que con cuenta no encontrada NUNCA se publica evento
-        verifyNoInteractions(eventPublisher);
     }
 }
 ```
+
+**Analogía simple:** JUnit es el escenario y el director — organiza qué se ejecuta, cuándo, y decide si el test pasa o falla. Mockito es el attrezzo — sustituye a los "actores" reales (el repositorio conectado a Oracle, el cliente HTTP de otro microservicio, el publisher de Kafka) por dobles controlables, para que puedas probar tu clase **en aislamiento total**, sin levantar infraestructura.
+
+**Frase para el entrevistador:**
+> *"JUnit es el framework que estructura y ejecuta mis tests: `@Test`, ciclo de vida, aserciones. Mockito es la librería que uso dentro de esos tests para aislar la clase bajo prueba, sustituyendo sus dependencias —repositorios, clientes HTTP, publishers de eventos— por dobles controlables con `when()`/`verify()`. No compiten entre sí: en un test unitario típico uso JUnit para la estructura y Mockito para el aislamiento de dependencias."*
 
 ---
 

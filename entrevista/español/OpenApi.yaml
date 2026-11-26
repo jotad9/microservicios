@@ -1,0 +1,407 @@
+openapi: 3.0.3
+info:
+  title: Orders API
+  version: 1.0.0
+  description: |
+    API de gestión de pedidos de la tienda online.
+    Contrato derivado de specs/001-gestion-pedidos/spec.md (CU-01..CU-05, RN-01..RN-10).
+servers:
+  - url: http://localhost:8080
+    description: Local
+tags:
+  - name: orders
+    description: Operaciones del cliente sobre sus pedidos
+  - name: fulfillment
+    description: Operaciones de logística
+security:
+  - bearerAuth: []
+paths:
+  /orders:
+    post:
+      tags: [orders]
+      operationId: createOrder
+      summary: Crea un pedido
+      description: |
+        Cubre CU-01, RN-01, RN-02, RN-03, RN-04, RN-10.
+        El pedido nace siempre en estado CREADO (RN-04).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+            example:
+              items:
+                - sku: CAMISETA-RUN-M
+                  quantity: 2
+                - sku: PANTALON-RUN-L
+                  quantity: 1
+      responses:
+        '201':
+          description: Pedido creado
+          headers:
+            Location:
+              description: URL del pedido creado
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+              example:
+                id: 3f6a1c2e-8b7d-4e55-9a10-2c6d0f7b1a11
+                status: CREADO
+                items:
+                  - sku: CAMISETA-RUN-M
+                    quantity: 2
+                  - sku: PANTALON-RUN-L
+                    quantity: 1
+                createdAt: '2026-10-16T08:30:00Z'
+                updatedAt: '2026-10-16T08:30:00Z'
+                cancelledAt: null
+                cancellationReason: null
+        '400':
+          $ref: '#/components/responses/InvalidOrder'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    get:
+      tags: [orders]
+      operationId: listOrders
+      summary: Lista los pedidos del cliente autenticado
+      description: |
+        Cubre CU-03, RN-07, EC-04, NFR-01.
+        Devuelve solo pedidos del cliente autenticado. Sin resultados devuelve una página vacía, no un error (EC-04).
+      parameters:
+        - name: status
+          in: query
+          description: Filtra por estado del pedido
+          required: false
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+        - name: page
+          in: query
+          description: Número de página (empieza en 0)
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          description: Tamaño de página
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Página de pedidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPage'
+              example:
+                content:
+                  - id: 3f6a1c2e-8b7d-4e55-9a10-2c6d0f7b1a11
+                    status: PAGADO
+                    items:
+                      - sku: CAMISETA-RUN-M
+                        quantity: 2
+                    createdAt: '2026-10-16T08:30:00Z'
+                    updatedAt: '2026-10-16T09:00:00Z'
+                    cancelledAt: null
+                    cancellationReason: null
+                page: 0
+                size: 20
+                totalElements: 1
+                totalPages: 1
+        '400':
+          $ref: '#/components/responses/InvalidOrder'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /orders/{orderId}:
+    get:
+      tags: [orders]
+      operationId: getOrder
+      summary: Consulta el detalle de un pedido
+      description: |
+        Cubre CU-02, RN-07, EC-03.
+        Si el pedido pertenece a otro cliente, se responde 404 como si no existiera (EC-03).
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: Detalle del pedido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/OrderNotFound'
+  /orders/{orderId}/cancel:
+    post:
+      tags: [orders]
+      operationId: cancelOrder
+      summary: Cancela un pedido
+      description: |
+        Cubre CU-04, RN-05, RN-06, RN-07, RN-09, EC-01, EC-02.
+        Solo se pueden cancelar pedidos en estado CREADO o PAGADO (RN-05).
+        Un pedido ENVIADO o CANCELADO devuelve 409 (RN-06, EC-01).
+        Ante dos cancelaciones simultáneas solo una tiene efecto (EC-02); la otra recibe 409.
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelOrderRequest'
+            example:
+              reason: Me he equivocado de talla
+      responses:
+        '200':
+          description: Pedido cancelado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+              example:
+                id: 3f6a1c2e-8b7d-4e55-9a10-2c6d0f7b1a11
+                status: CANCELADO
+                items:
+                  - sku: CAMISETA-RUN-M
+                    quantity: 2
+                createdAt: '2026-10-16T08:30:00Z'
+                updatedAt: '2026-10-16T10:15:00Z'
+                cancelledAt: '2026-10-16T10:15:00Z'
+                cancellationReason: Me he equivocado de talla
+        '400':
+          $ref: '#/components/responses/InvalidOrder'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/OrderNotFound'
+        '409':
+          $ref: '#/components/responses/OrderStateConflict'
+  /orders/{orderId}/ship:
+    post:
+      tags: [fulfillment]
+      operationId: shipOrder
+      summary: Marca un pedido como enviado
+      description: |
+        Cubre CU-05, RN-06, RN-08.
+        Solo Logística puede ejecutarla y solo si el pedido está PAGADO (RN-08).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: Pedido marcado como enviado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/OrderNotFound'
+        '409':
+          $ref: '#/components/responses/OrderStateConflict'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      description: Identificador del pedido
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    OrderStatus:
+      type: string
+      description: Estado del pedido (RN-04, RN-05, RN-06, RN-08)
+      enum: [CREADO, PAGADO, ENVIADO, CANCELADO]
+    OrderItem:
+      type: object
+      required: [sku, quantity]
+      properties:
+        sku:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Referencia del producto
+        quantity:
+          type: integer
+          minimum: 1
+          description: Cantidad, entero mayor o igual a 1 (RN-02)
+    CreateOrderRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: |
+            Al menos un artículo (RN-01), sin SKU repetidos (RN-03), máximo 50 (RN-10).
+            La unicidad de SKU no es expresable en el schema y se valida en el dominio.
+          items:
+            $ref: '#/components/schemas/OrderItem'
+    CancelOrderRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 200
+          description: Motivo de la cancelación, opcional (RN-09)
+    Order:
+      type: object
+      required: [id, status, items, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItem'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        cancelledAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Fecha de cancelación (RN-09)
+        cancellationReason:
+          type: string
+          nullable: true
+          description: Motivo de cancelación (RN-09)
+    OrderPage:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+    ErrorCode:
+      type: string
+      description: Catálogo estable de códigos de error
+      enum:
+        - INVALID_ORDER
+        - ORDER_STATE_CONFLICT
+        - ORDER_NOT_FOUND
+        - UNAUTHORIZED
+        - FORBIDDEN
+    Problem:
+      type: object
+      description: Error en formato RFC 7807
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        correlationId:
+          type: string
+  responses:
+    InvalidOrder:
+      description: Petición inválida (RN-01, RN-02, RN-03, RN-10 y errores de formato)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://api.example.com/problems/invalid-order
+            title: Pedido inválido
+            status: 400
+            detail: El pedido debe tener al menos un artículo
+            code: INVALID_ORDER
+    OrderStateConflict:
+      description: |
+        Transición de estado no permitida (RN-05, RN-06, RN-08, EC-01, EC-02).
+        Por ejemplo, cancelar un pedido ENVIADO o ya CANCELADO.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://api.example.com/problems/order-state-conflict
+            title: Conflicto de estado
+            status: 409
+            detail: El pedido no es cancelable por estar enviado
+            code: ORDER_STATE_CONFLICT
+    OrderNotFound:
+      description: Pedido inexistente o de otro cliente (RN-07, EC-03)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://api.example.com/problems/order-not-found
+            title: Pedido no encontrado
+            status: 404
+            detail: No existe el pedido solicitado
+            code: ORDER_NOT_FOUND
+    Unauthorized:
+      description: No autenticado
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://api.example.com/problems/unauthorized
+            title: No autenticado
+            status: 401
+            code: UNAUTHORIZED
+    Forbidden:
+      description: Sin permisos para esta operación (solo Logística)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://api.example.com/problems/forbidden
+            title: Acceso denegado
+            status: 403
+            code: FORBIDDEN
